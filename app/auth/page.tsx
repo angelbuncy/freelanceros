@@ -43,7 +43,9 @@ export default function AuthPage() {
     });
 
     if (!res.ok) {
-      throw new Error("Failed to create session");
+      const error = await res.json();
+      console.error("Session creation failed:", error);
+      throw new Error(error.error || "Failed to create session");
     }
   }
 

@@ -18,13 +18,17 @@ export async function POST(request: Request) {
 
     // Set the cookie
     const cookieStore = await cookies();
+    const isProduction = process.env.NODE_ENV === "production";
+    
     cookieStore.set("session", sessionCookie, {
       maxAge: expiresIn / 1000,
       httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
+      secure: isProduction, // Only in HTTPS
       path: "/",
-      sameSite: "lax",
+      sameSite: isProduction ? "strict" : "lax", // Stricter in production
     });
+
+    console.log("Session cookie created successfully", { isProduction, maxAge: expiresIn / 1000 });
 
     return NextResponse.json({ success: true });
   } catch (error: unknown) {
