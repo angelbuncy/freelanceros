@@ -10,7 +10,7 @@ import { onAuthStateChanged } from "firebase/auth";
 import { collection, query, where, getDocs, orderBy, limit } from "firebase/firestore";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { formatMoney } from "@/lib/currency";
+import { formatMoney, formatTotalsByCurrency } from "@/lib/currency";
 
 type Client = {
   id: string;
@@ -119,12 +119,8 @@ export default function DashboardPage() {
 
   const pendingAmountDisplay = useMemo(() => {
     const pendingList = allClients.filter((c) => !c.paid);
-    const cur = new Set(pendingList.map((c) => (c.currency || "INR").toUpperCase()));
-    if (cur.size > 1) {
-      return `${stats.pendingAmount.toLocaleString(undefined, { maximumFractionDigits: 2 })} (mixed)`;
-    }
-    return formatMoney(stats.pendingAmount, [...cur][0] || "INR");
-  }, [allClients, stats.pendingAmount]);
+    return formatTotalsByCurrency(pendingList);
+  }, [allClients]);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (user) => {

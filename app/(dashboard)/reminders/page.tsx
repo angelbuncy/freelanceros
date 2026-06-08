@@ -8,6 +8,7 @@ import { onAuthStateChanged } from "firebase/auth";
 import { collection, query, where, getDocs, orderBy } from "firebase/firestore";
 import { useRouter } from "next/navigation";
 import { formatMoney } from "@/lib/currency";
+import { parseJsonResponse } from "@/lib/parse-json-response";
 import { AnimatePresence, motion } from "framer-motion";
 
 type EmailLog = {
@@ -106,29 +107,45 @@ export default function RemindersPage() {
   const openManualPreview = async () => {
     if (!manualClientId) return;
     setSendErr(null);
-    const res = await fetch("/api/reminders/send", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ client_id: manualClientId, preview: true }),
-    });
-    const data = await res.json();
-    if (!res.ok) { setSendErr(data.error || "Preview failed"); return; }
-    setPreview({ subject: data.subject, body: data.body });
+    try {
+      const res = await fetch("/api/reminders/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ client_id: manualClientId, preview: true }),
+      });
+      const { data, error } = await parseJsonResponse<{ subject?: string; body?: string }>(res);
+      if (error || !data?.subject || !data?.body) {
+        setSendErr(error || "Preview failed");
+        return;
+      }
+      setPreview({ subject: data.subject, body: data.body });
+    } catch (err: unknown) {
+      setSendErr(err instanceof Error ? err.message : "Preview failed");
+    }
   };
 
   const sendManual = async () => {
     if (!manualClientId) return;
-    setSending(true); setSendErr(null);
-    const res = await fetch("/api/reminders/send", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ client_id: manualClientId, force: true }),
-    });
-    const data = await res.json();
-    setSending(false);
-    if (!res.ok) { setSendErr(data.error || "Send failed"); return; }
-    setPreview(null);
-    if (uid) loadData(uid);
+    setSending(true);
+    setSendErr(null);
+    try {
+      const res = await fetch("/api/reminders/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ client_id: manualClientId, force: true }),
+      });
+      const { error } = await parseJsonResponse(res);
+      if (error) {
+        setSendErr(error);
+        return;
+      }
+      setPreview(null);
+      if (uid) loadData(uid);
+    } catch (err: unknown) {
+      setSendErr(err instanceof Error ? err.message : "Failed to send reminder");
+    } finally {
+      setSending(false);
+    }
   };
 
   const fi = "w-full bg-slate-50 dark:bg-black/40 border border-gray-200 dark:border-gray-800/60 rounded-xl px-3 py-2.5 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-emerald-500/50";

@@ -12,7 +12,7 @@ export function reminderBody(params: {
   clientName: string;
   work: string;
   currency: string;
-  amount: number;
+  amount: number | string;
   dueDate: string;
   paymentLink: string;
   freelancerName: string;

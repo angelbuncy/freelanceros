@@ -50,6 +50,7 @@ const ORDER: ReminderTone[] = ["polite", "firm", "final"];
 const TOKENS = [
   { token: "{{client_name}}", desc: "Client's name" },
   { token: "{{work}}", desc: "Work description" },
+  { token: "{{currency}}", desc: "Invoice currency" },
   { token: "{{amount}}", desc: "Invoice amount" },
   { token: "{{due_date}}", desc: "Due date" },
   { token: "{{payment_link}}", desc: "Your payment link" },

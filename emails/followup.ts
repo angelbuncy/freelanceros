@@ -1,14 +1,18 @@
+import { formatMoney } from "@/lib/currency";
+
 export function followUpEmail({
   freelancerName,
   clientName,
   work,
   amount,
+  currency,
   dueDate,
 }: {
   freelancerName: string;
   clientName: string;
   work: string;
   amount: number;
+  currency: string;
   dueDate: string;
 }) {
   return `
@@ -19,7 +23,7 @@ export function followUpEmail({
     </p>
 
     <p>
-      The invoice of <b>₹${amount}</b> was due on <b>${dueDate}</b>.
+      The invoice of <b>${formatMoney(amount, currency)}</b> was due on <b>${dueDate}</b>.
     </p>
 
     <p>

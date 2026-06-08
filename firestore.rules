@@ -7,49 +7,54 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    // Helper function to check if the user owns the document
-    function isOwner(userId) {
-      return request.auth.uid == userId;
+    // Helper function to check ownership by either user_id or ownerId
+    function isOwnerDocument(doc) {
+      return request.auth.uid == doc.user_id || request.auth.uid == doc.ownerId;
+    }
+
+    // Helper function to check ownership for incoming create requests
+    function isOwnerRequestResource() {
+      return request.auth.uid == request.resource.data.user_id || request.auth.uid == request.resource.data.ownerId;
     }
 
     // Profiles collection
     match /profiles/{userId} {
-      allow read, write: if isAuthenticated() && isOwner(userId);
+      allow read, write: if isAuthenticated() && isOwnerDocument(resource.data);
     }
 
     // Clients collection
     match /clients/{clientId} {
-      allow read, update, delete: if isAuthenticated() && isOwner(resource.data.user_id);
-      allow create: if isAuthenticated() && isOwner(request.resource.data.user_id);
+      allow read, update, delete: if isAuthenticated() && isOwnerDocument(resource.data);
+      allow create: if isAuthenticated() && isOwnerRequestResource();
     }
 
     // Projects collection
     match /projects/{projectId} {
-      allow read, update, delete: if isAuthenticated() && isOwner(resource.data.user_id);
-      allow create: if isAuthenticated() && isOwner(request.resource.data.user_id);
+      allow read, update, delete: if isAuthenticated() && isOwnerDocument(resource.data);
+      allow create: if isAuthenticated() && isOwnerRequestResource();
     }
 
     // Reminders collection
     match /reminders/{reminderId} {
-      allow read, update, delete: if isAuthenticated() && isOwner(resource.data.user_id);
-      allow create: if isAuthenticated() && isOwner(request.resource.data.user_id);
+      allow read, update, delete: if isAuthenticated() && isOwnerDocument(resource.data);
+      allow create: if isAuthenticated() && isOwnerRequestResource();
     }
 
     // Email Templates collection
     match /email_templates/{templateId} {
-      allow read, update, delete: if isAuthenticated() && isOwner(resource.data.user_id);
-      allow create: if isAuthenticated() && isOwner(request.resource.data.user_id);
+      allow read, update, delete: if isAuthenticated() && isOwnerDocument(resource.data);
+      allow create: if isAuthenticated() && isOwnerRequestResource();
     }
 
     // Email logs (Read-only for the user)
     match /email_logs/{logId} {
-      allow read: if isAuthenticated() && isOwner(resource.data.user_id);
+      allow read: if isAuthenticated() && isOwnerDocument(resource.data);
       allow write: if false; // Only server (Admin SDK) can write logs
     }
 
     // Processed payments (Idempotency check)
     match /processed_payments/{paymentId} {
-      allow read: if isAuthenticated() && isOwner(resource.data.user_id);
+      allow read: if isAuthenticated() && isOwnerDocument(resource.data);
       allow write: if false; // Only server (Admin SDK) can write payments
     }
   }

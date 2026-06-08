@@ -1,0 +1,14 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /dashboard
+Disallow: /clients
+Disallow: /projects
+Disallow: /payments
+Disallow: /reminders
+Disallow: /email-templates
+Disallow: /settings
+Disallow: /billing
+Disallow: /auth
+
+Sitemap: https://freelanceros-z7hp.vercel.app/sitemap.xml
