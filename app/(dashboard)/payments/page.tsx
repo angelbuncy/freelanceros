@@ -7,7 +7,7 @@ import { auth, db } from "@/lib/firebase/client";
 import { onAuthStateChanged } from "firebase/auth";
 import { collection, query, where, getDocs, doc, updateDoc, orderBy } from "firebase/firestore";
 import { useRouter } from "next/navigation";
-import { formatMoney } from "@/lib/currency";
+import { formatMoney, formatTotalsByCurrency, formatCollectedByCurrency } from "@/lib/currency";
 import { overdueDays } from "@/lib/overdue";
 import { downloadCsv } from "@/lib/export-csv";
 
@@ -72,16 +72,8 @@ export default function PaymentsPage() {
   const filtered = clients.filter((c) => filter === "all" ? true : filter === "paid" ? c.paid : !c.paid);
   const pendingList = clients.filter((c) => !c.paid);
   const paidList = clients.filter((c) => c.paid);
-  const totalPending = pendingList.reduce((s, c) => s + Number(c.amount), 0);
-  const totalPaid = paidList.reduce((s, c) => s + Number(c.amount), 0);
-  const pendingCur = new Set(pendingList.map((c) => (c.currency || "INR").toUpperCase()));
-  const paidCur = new Set(paidList.map((c) => (c.currency || "INR").toUpperCase()));
-  const fmtPending =
-    pendingCur.size > 1
-      ? `${totalPending.toLocaleString()} (mixed)`
-      : formatMoney(totalPending, [...pendingCur][0] || "INR");
-  const fmtPaid =
-    paidCur.size > 1 ? `${totalPaid.toLocaleString()} (mixed)` : formatMoney(totalPaid, [...paidCur][0] || "INR");
+  const fmtPending = formatTotalsByCurrency(pendingList);
+  const fmtPaid = formatCollectedByCurrency(paidList);
   const fmt = (d: string) => new Date(d).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
 
   const exportPaymentsCsv = () => {

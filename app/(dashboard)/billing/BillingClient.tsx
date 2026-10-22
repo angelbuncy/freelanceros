@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { auth } from "@/lib/firebase/client";
 import { loadRazorpay } from "@/lib/razorpay";
+import { useCredits } from "@/components/providers/app-providers";
 import { Pricing2 } from "@/components/ui/pricing2";
 import { AnimatePresence, motion } from "framer-motion";
 import { Bitcoin, CheckCircle2 } from "lucide-react";
@@ -34,6 +35,7 @@ const plans = [
 
 export default function BillingClient() {
   const router = useRouter();
+  const { refreshCredits } = useCredits();
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [loadingPlanId, setLoadingPlanId] = useState<string | null>(null);
@@ -101,6 +103,7 @@ export default function BillingClient() {
 
           setSuccessCredits(plan.credits);
           setLoadingPlanId(null);
+          await refreshCredits();
           router.refresh();
           window.setTimeout(() => setSuccessCredits(null), 3200);
         },

@@ -3,17 +3,16 @@
 import Link from "next/link";
 import { useState, useEffect } from "react";
 import { useRouter, usePathname } from "next/navigation";
-import { auth, db } from "@/lib/firebase/client";
+import { auth } from "@/lib/firebase/client";
 import { onAuthStateChanged, signOut } from "firebase/auth";
-import { doc, getDoc } from "firebase/firestore";
-import { useDashboardSearch, useThemeToggle } from "@/components/providers/app-providers";
+import { useDashboardSearch, useThemeToggle, useCredits } from "@/components/providers/app-providers";
 import { DynamicBackground } from "@/components/ui/background-paper-shaders";
 import { AnimatedGlowingSearchBar } from "@/components/ui/animated-glowing-search-bar";
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [userName, setUserName] = useState("Admin");
-  const [credits, setCredits] = useState<number>(0);
+  const { credits } = useCredits();
   const [mounted, setMounted] = useState(false); // Track mounting to prevent hydration flickers
   const { headerSearch, setHeaderSearch } = useDashboardSearch();
   const { theme, toggleTheme } = useThemeToggle();
@@ -36,19 +35,21 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       // Safe name parsing
       const name = user.displayName?.split(" ")[0] || user.email?.split("@")[0] || "User";
       setUserName(name);
-
-      try {
-        const profileDoc = await getDoc(doc(db, "profiles", user.uid));
-        if (profileDoc.exists()) {
-          setCredits(profileDoc.data().credits ?? 0);
-        }
-      } catch (error) {
-        console.error("Error fetching profile:", error);
-      }
     });
 
     return () => unsubscribe();
   }, [router]);
+
+  const getSearchPlaceholder = () => {
+    if (pathname.includes("clients")) return "Filter clients (name, email, work)…";
+    if (pathname.includes("projects")) return "Filter projects (name, description)…";
+    if (pathname.includes("payments")) return "Filter payments (client, amount)…";
+    if (pathname.includes("reminders")) return "Filter reminders (client, status)…";
+    if (pathname.includes("email-templates")) return "Filter templates (name, subject)…";
+    if (pathname.includes("settings")) return "Search settings…";
+    if (pathname.includes("billing")) return "Filter invoices…";
+    return "Search…";
+  };
 
   const handleSignOut = async () => {
     try {
@@ -149,8 +150,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
               <AnimatedGlowingSearchBar
                 value={headerSearch}
                 onChange={(e) => setHeaderSearch(e.target.value)}
-                placeholder="Filter clients (name, email, work)…"
-                aria-label="Filter clients"
+                placeholder={getSearchPlaceholder()}
+                aria-label="Filter"
               />
             </div>
           </div>
@@ -167,7 +168,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             <div className="hidden sm:flex items-center gap-1.5">
               <div className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-400 bg-black/5 dark:bg-black/20 px-3 py-1.5 rounded-full border border-gray-200 dark:border-gray-800/50">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.8)]" />
-                {credits} Credits
+                {credits} Credit{credits === 1 ? "" : "s"}
               </div>
               <Link
                 href="/billing"

@@ -20,6 +20,7 @@ import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { formatMoney } from "@/lib/currency";
 import { overdueDays } from "@/lib/overdue";
+import { parseJsonResponse } from "@/lib/parse-json-response";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowLeft, Download, Mail, MessageCircle, Trash2 } from "lucide-react";
 
@@ -61,23 +62,33 @@ export default function ClientDetailPage() {
   const [preview, setPreview] = useState<{ subject: string; body: string } | null>(null);
   const [sendError, setSendError] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    const ref = doc(db, "clients", id);
-    const snap = await getDoc(ref);
-    if (!snap.exists()) {
-      setClient(null);
-      setLoading(false);
-      return;
-    }
-    const data = { id: snap.id, ...snap.data() } as Client;
-    setClient(data);
-    setNotes(data.notes ?? "");
+  const load = useCallback(async (uid: string) => {
+    try {
+      const ref = doc(db, "clients", id);
+      const snap = await getDoc(ref);
+      if (!snap.exists() || snap.data()?.user_id !== uid) {
+        setClient(null);
+        return;
+      }
+      const data = { id: snap.id, ...snap.data() } as Client;
+      setClient(data);
+      setNotes(data.notes ?? "");
 
-    const logsSnap = await getDocs(
-      query(collection(db, "email_logs"), where("client_id", "==", id), orderBy("sent_at", "desc"))
-    );
-    setLogs(logsSnap.docs.map((d) => ({ id: d.id, ...d.data() } as EmailLog)));
-    setLoading(false);
+      const logsSnap = await getDocs(
+        query(
+          collection(db, "email_logs"),
+          where("user_id", "==", uid),
+          where("client_id", "==", id),
+          orderBy("sent_at", "desc")
+        )
+      );
+      setLogs(logsSnap.docs.map((d) => ({ id: d.id, ...d.data() } as EmailLog)));
+    } catch (e) {
+      console.error("Failed to load client:", e);
+      setSendError("Failed to load client details. Please refresh and try again.");
+    } finally {
+      setLoading(false);
+    }
   }, [id]);
 
   useEffect(() => {
@@ -86,7 +97,7 @@ export default function ClientDetailPage() {
         router.push("/auth");
         return;
       }
-      load();
+      load(user.uid);
     });
     return () => unsub();
   }, [router, load]);
@@ -124,52 +135,67 @@ export default function ClientDetailPage() {
 
   const openPreview = async () => {
     setSendError(null);
-    const res = await fetch("/api/reminders/send", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ client_id: id, preview: true }),
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setSendError(data.error || "Preview failed");
-      return;
+    try {
+      const res = await fetch("/api/reminders/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ client_id: id, preview: true }),
+      });
+      const { data, error } = await parseJsonResponse<{ subject?: string; body?: string }>(res);
+      if (error || !data?.subject || !data?.body) {
+        setSendError(error || "Preview failed");
+        return;
+      }
+      setPreview({ subject: data.subject, body: data.body });
+    } catch (err: unknown) {
+      setSendError(err instanceof Error ? err.message : "Preview failed");
     }
-    setPreview({ subject: data.subject, body: data.body });
   };
 
   const sendReminder = async (force: boolean) => {
     setSendError(null);
     setAction("send");
-    const res = await fetch("/api/reminders/send", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ client_id: id, force }),
-    });
-    const data = await res.json();
-    setAction(null);
-    if (!res.ok) {
-      setSendError(data.error || "Send failed");
-      return;
+    try {
+      const res = await fetch("/api/reminders/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ client_id: id, force }),
+      });
+      const { error } = await parseJsonResponse(res);
+      if (error) {
+        setSendError(error);
+        return;
+      }
+      setPreview(null);
+      const uid = auth.currentUser?.uid;
+      if (uid) load(uid);
+    } catch (err: unknown) {
+      setSendError(err instanceof Error ? err.message : "Failed to send reminder");
+    } finally {
+      setAction(null);
     }
-    setPreview(null);
-    load();
   };
 
   const whatsapp = async () => {
     setSendError(null);
     setAction("wa");
-    const res = await fetch("/api/reminders/whatsapp", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ client_id: id }),
-    });
-    const data = await res.json();
-    setAction(null);
-    if (!res.ok) {
-      setSendError(data.error || "WhatsApp failed");
-      return;
+    try {
+      const res = await fetch("/api/reminders/whatsapp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ client_id: id }),
+      });
+      const { data, error } = await parseJsonResponse<{ waLink?: string }>(res);
+      if (error) {
+        setSendError(error);
+        return;
+      }
+      if (data?.waLink) window.open(data.waLink, "_blank");
+    } catch (err: unknown) {
+      setSendError(err instanceof Error ? err.message : "Failed to open WhatsApp reminder");
+    } finally {
+      setAction(null);
     }
-    if (data.waLink) window.open(data.waLink, "_blank");
   };
 
   const fmt = (d: string) =>

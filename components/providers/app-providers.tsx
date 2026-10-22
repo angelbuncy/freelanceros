@@ -1,6 +1,10 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { auth, db } from "@/lib/firebase/client";
+import { onAuthStateChanged } from "firebase/auth";
+import { doc, getDoc } from "firebase/firestore";
+import { ToastProvider } from "@/components/ui/toast";
 
 type Theme = "dark" | "light";
 
@@ -21,6 +25,20 @@ export function useDashboardSearch() {
   return useContext(DashCtx);
 }
 
+const CreditsCtx = createContext<{
+  credits: number;
+  setCredits: (n: number) => void;
+  refreshCredits: () => Promise<void>;
+}>({
+  credits: 0,
+  setCredits: () => {},
+  refreshCredits: async () => {},
+});
+
+export function useCredits() {
+  return useContext(CreditsCtx);
+}
+
 export function AppProviders({ children }: { children: React.ReactNode }) {
   const [theme, setThemeState] = useState<Theme>(() => {
     if (typeof window !== "undefined") {
@@ -32,12 +50,31 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
   });
   const [mounted, setMounted] = useState(false);
   const [headerSearch, setHeaderSearch] = useState("");
+  const [credits, setCredits] = useState(0);
+
+  const refreshCredits = useCallback(async () => {
+    const user = auth.currentUser;
+    if (!user) return;
+    const profileDoc = await getDoc(doc(db, "profiles", user.uid));
+    setCredits(profileDoc.data()?.credits ?? 0);
+  }, []);
 
   useEffect(() => {
     setTimeout(() => setMounted(true), 0);
     const initial = theme;
     document.documentElement.classList.toggle("dark", initial === "dark");
   }, [theme]);
+
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async (user) => {
+      if (!user) {
+        setCredits(0);
+        return;
+      }
+      await refreshCredits();
+    });
+    return () => unsub();
+  }, [refreshCredits]);
 
   const toggleTheme = useCallback(() => {
     setThemeState((t) => {
@@ -55,9 +92,18 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     [headerSearch]
   );
 
+  const creditsValue = useMemo(
+    () => ({ credits, setCredits, refreshCredits }),
+    [credits, refreshCredits]
+  );
+
   return (
-    <ThemeCtx.Provider value={themeValue}>
-      <DashCtx.Provider value={dashValue}>{children}</DashCtx.Provider>
-    </ThemeCtx.Provider>
+    <ToastProvider>
+      <ThemeCtx.Provider value={themeValue}>
+        <CreditsCtx.Provider value={creditsValue}>
+          <DashCtx.Provider value={dashValue}>{children}</DashCtx.Provider>
+        </CreditsCtx.Provider>
+      </ThemeCtx.Provider>
+    </ToastProvider>
   );
 }

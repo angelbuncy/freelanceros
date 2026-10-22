@@ -5,8 +5,8 @@ export const EMAIL_TEMPLATE_DEMO = {
   freelancerName: "{{sender_name}}",
   clientName: "{{client_name}}",
   work: "{{work}}",
-  currency: "INR",
-  amount: 5000,
+  currency: "{{currency}}",
+  amount: "{{amount}}",
   dueDate: "{{due_date}}",
   paymentLink: "{{payment_link}}",
 } as const;

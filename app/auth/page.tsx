@@ -3,16 +3,18 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { auth, db } from "@/lib/firebase/client";
-import { 
-  createUserWithEmailAndPassword, 
-  signInWithEmailAndPassword, 
-  signInWithPopup, 
+import {
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  signInWithPopup,
   GoogleAuthProvider,
-  updateProfile
+  updateProfile,
+  sendPasswordResetEmail,
 } from "firebase/auth";
 import { doc, setDoc, getDoc } from "firebase/firestore";
 import { motion } from "framer-motion";
 import PremiumBackdrop from "@/components/ui/premium-backdrop";
+import { mapFirebaseAuthError } from "@/lib/firebase-errors";
 
 export default function AuthPage() {
   const router = useRouter();
@@ -22,6 +24,7 @@ export default function AuthPage() {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [resetSent, setResetSent] = useState(false);
 
   const [urlError, setUrlError] = useState<string | null>(null);
 
@@ -40,7 +43,9 @@ export default function AuthPage() {
     });
 
     if (!res.ok) {
-      throw new Error("Failed to create session");
+      const error = await res.json();
+      console.error("Session creation failed:", error);
+      throw new Error(error.error || "Failed to create session");
     }
   }
 
@@ -58,7 +63,8 @@ export default function AuthPage() {
     }
   }
 
-  async function handleSignup() {
+  async function handleSignup(e: React.FormEvent) {
+    e.preventDefault();
     if (!email || !password || !name) {
       setError("Name, email and password are required.");
       return;
@@ -66,27 +72,28 @@ export default function AuthPage() {
 
     setLoading(true);
     setError("");
+    setResetSent(false);
 
     try {
       const userCredential = await createUserWithEmailAndPassword(auth, email, password);
       const user = userCredential.user;
-      
+
       await updateProfile(user, { displayName: name });
-      
-      // Create user profile in Firestore
+
       await createProfileRecord(user.uid, { email, name });
 
       const idToken = await user.getIdToken();
       await handleCreateSession(idToken);
-      
+
       router.push("/dashboard");
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Signup failed. Please try again.");
+      setError(mapFirebaseAuthError(err));
       setLoading(false);
     }
   }
 
-  async function handleLoginWithPassword() {
+  async function handleLoginWithPassword(e: React.FormEvent) {
+    e.preventDefault();
     if (!email || !password) {
       setError("Email and password are required.");
       return;
@@ -94,15 +101,16 @@ export default function AuthPage() {
 
     setLoading(true);
     setError("");
+    setResetSent(false);
 
     try {
       const userCredential = await signInWithEmailAndPassword(auth, email, password);
       const idToken = await userCredential.user.getIdToken();
       await handleCreateSession(idToken);
-      
+
       router.push("/dashboard");
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Login failed.");
+      setError(mapFirebaseAuthError(err));
       setLoading(false);
     }
   }
@@ -110,26 +118,49 @@ export default function AuthPage() {
   async function handleGoogleAuth() {
     setLoading(true);
     setError("");
+    setResetSent(false);
 
     try {
       const provider = new GoogleAuthProvider();
       const userCredential = await signInWithPopup(auth, provider);
-      
-      // Initialize profile if it doesn't exist
-      await createProfileRecord(userCredential.user.uid, { 
-        email: userCredential.user.email || "", 
-        name: userCredential.user.displayName || "User" 
+
+      await createProfileRecord(userCredential.user.uid, {
+        email: userCredential.user.email || "",
+        name: userCredential.user.displayName || "User",
       });
 
       const idToken = await userCredential.user.getIdToken();
       await handleCreateSession(idToken);
-      
+
       router.push("/dashboard");
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Google auth failed.");
+      setError(mapFirebaseAuthError(err));
       setLoading(false);
     }
   }
+
+  async function handleForgotPassword() {
+    if (!email) {
+      setError("Enter your email address first.");
+      return;
+    }
+
+    setLoading(true);
+    setError("");
+    setResetSent(false);
+
+    try {
+      await sendPasswordResetEmail(auth, email);
+      setResetSent(true);
+    } catch (err: unknown) {
+      setError(mapFirebaseAuthError(err));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  const inputClass =
+    "w-full p-4 bg-white/5 rounded-xl border border-transparent focus:border-emerald-400/60 focus:outline-none transition";
 
   return (
     <div className="relative min-h-screen bg-black flex items-center justify-center text-white px-6 overflow-hidden">
@@ -150,61 +181,116 @@ export default function AuthPage() {
           </p>
         )}
 
-        {mode === "signup" && (
-          <input
-            placeholder="Your name"
-            className="w-full p-4 bg-white/5 rounded-xl border border-transparent focus:border-emerald-400/60 focus:outline-none transition"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            suppressHydrationWarning
-          />
+        {resetSent && (
+          <p className="rounded-xl border border-emerald-400/40 bg-emerald-400/10 p-3 text-sm text-emerald-200">
+            Password reset email sent. Check your inbox.
+          </p>
         )}
 
-        <input
-          placeholder="Email"
-          className="w-full p-4 bg-white/5 rounded-xl border border-transparent focus:border-emerald-400/60 focus:outline-none transition"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          suppressHydrationWarning
-        />
-
-        <input
-          type="password"
-          placeholder="Password"
-          className="w-full p-4 bg-white/5 rounded-xl border border-transparent focus:border-emerald-400/60 focus:outline-none transition"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          suppressHydrationWarning
-        />
-
-        {error && <p className="text-red-400 text-sm">{error}</p>}
-
-        <motion.button
-          onClick={handleGoogleAuth}
-          disabled={loading}
-          className="w-full bg-white text-black py-4 rounded-xl disabled:opacity-60 disabled:cursor-not-allowed hover:bg-emerald-400 transition-transform hover:scale-[1.01] active:scale-[0.99] flex items-center justify-center gap-3 font-medium"
-          whileHover={{ y: -1 }}
-          whileTap={{ scale: 0.99 }}
+        <form
+          className="space-y-4"
+          onSubmit={mode === "signup" ? handleSignup : handleLoginWithPassword}
+          noValidate
         >
-          <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
-            <path
-              fill="#EA4335"
-              d="M12 10.2v3.9h5.4c-.2 1.2-1.4 3.6-5.4 3.6-3.2 0-5.9-2.7-5.9-6s2.7-6 5.9-6c1.8 0 3 .8 3.7 1.5l2.5-2.4C16.7 3.4 14.6 2.5 12 2.5 6.8 2.5 2.6 6.8 2.6 12s4.2 9.5 9.4 9.5c5.4 0 9-3.8 9-9.1 0-.6-.1-1-.2-1.4H12z"
+          {mode === "signup" && (
+            <div>
+              <label htmlFor="auth-name" className="sr-only">
+                Your name
+              </label>
+              <input
+                id="auth-name"
+                name="name"
+                type="text"
+                autoComplete="name"
+                placeholder="Your name"
+                className={inputClass}
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                suppressHydrationWarning
+              />
+            </div>
+          )}
+
+          <div>
+            <label htmlFor="auth-email" className="sr-only">
+              Email
+            </label>
+            <input
+              id="auth-email"
+              name="email"
+              type="email"
+              autoComplete="email"
+              placeholder="Email"
+              className={inputClass}
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              suppressHydrationWarning
             />
-          </svg>
-          Continue with Google
-        </motion.button>
+          </div>
+
+          <div>
+            <label htmlFor="auth-password" className="sr-only">
+              Password
+            </label>
+            <input
+              id="auth-password"
+              name="password"
+              type="password"
+              autoComplete={mode === "signup" ? "new-password" : "current-password"}
+              placeholder="Password"
+              className={inputClass}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              suppressHydrationWarning
+            />
+          </div>
+
+          {error && <p className="text-red-400 text-sm">{error}</p>}
+
+          {mode === "login" && (
+            <button
+              type="button"
+              onClick={handleForgotPassword}
+              disabled={loading}
+              className="text-sm text-slate-400 hover:text-emerald-400 transition-colors disabled:opacity-60"
+            >
+              Forgot password?
+            </button>
+          )}
+
+          <motion.button
+            type="button"
+            onClick={handleGoogleAuth}
+            disabled={loading}
+            className="w-full bg-white text-black py-4 rounded-xl disabled:opacity-60 disabled:cursor-not-allowed hover:bg-emerald-400 transition-transform hover:scale-[1.01] active:scale-[0.99] flex items-center justify-center gap-3 font-medium"
+            whileHover={{ y: -1 }}
+            whileTap={{ scale: 0.99 }}
+          >
+            <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
+              <path
+                fill="#EA4335"
+                d="M12 10.2v3.9h5.4c-.2 1.2-1.4 3.6-5.4 3.6-3.2 0-5.9-2.7-5.9-6s2.7-6 5.9-6c1.8 0 3 .8 3.7 1.5l2.5-2.4C16.7 3.4 14.6 2.5 12 2.5 6.8 2.5 2.6 6.8 2.6 12s4.2 9.5 9.4 9.5c5.4 0 9-3.8 9-9.1 0-.6-.1-1-.2-1.4H12z"
+              />
+            </svg>
+            {loading ? "Please wait..." : "Continue with Google"}
+          </motion.button>
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full bg-white text-black py-4 rounded-xl disabled:opacity-60 disabled:cursor-not-allowed hover:bg-emerald-500 transition-transform hover:scale-[1.01] active:scale-[0.99]"
+          >
+            {loading ? "Please wait..." : mode === "signup" ? "Create account" : "Login with password"}
+          </button>
+        </form>
 
         <button
-          onClick={mode === "signup" ? handleSignup : handleLoginWithPassword}
-          disabled={loading}
-          className="w-full bg-white text-black py-4 rounded-xl disabled:opacity-60 disabled:cursor-not-allowed hover:bg-emerald-500 transition-transform hover:scale-[1.01] active:scale-[0.99]"
-        >
-          {loading ? "Please wait..." : mode === "signup" ? "Create account" : "Login with password"}
-        </button>
-
-        <button
-          onClick={() => setMode(mode === "signup" ? "login" : "signup")}
+          type="button"
+          onClick={() => {
+            setMode(mode === "signup" ? "login" : "signup");
+            setError("");
+            setResetSent(false);
+          }}
           disabled={loading}
           className="text-sm text-slate-400 w-full disabled:opacity-60"
         >

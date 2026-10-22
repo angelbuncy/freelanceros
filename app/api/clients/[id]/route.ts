@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb, getServerUser } from "@/lib/firebase/admin";
+import { validateClientAmount, validateDueDate } from "@/lib/client-validation";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -33,7 +34,20 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     if (key in body) updates[key] = body[key];
   }
 
-  if (body.amount !== undefined) updates.amount = Number(body.amount);
+  if (body.amount !== undefined) {
+    const numericAmount = Number(body.amount);
+    const amountError = validateClientAmount(numericAmount);
+    if (amountError) {
+      return NextResponse.json({ error: amountError }, { status: 400 });
+    }
+    updates.amount = numericAmount;
+  }
+  if (body.due_date !== undefined) {
+    const dueDateError = validateDueDate(String(body.due_date));
+    if (dueDateError) {
+      return NextResponse.json({ error: dueDateError }, { status: 400 });
+    }
+  }
   if (body.paid === true) {
     updates.status = "paid";
     updates.paid_at = new Date().toISOString();
